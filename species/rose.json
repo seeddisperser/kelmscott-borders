@@ -1,0 +1,65 @@
+{
+  "name": "rose",
+  "leaf": {
+    "lobes": 1,
+    "lobe_depth": 0.0,
+    "sinus_width": 0.3,
+    "serration": 0.045,
+    "serration_freq": 14.0,
+    "tooth_sharp": 0.35,
+    "notch": 0.04,
+    "lobe_point": 0.14,
+    "tip_bias": 0.12,
+    "aspect": 0.58,
+    "vein_width": 0.032,
+    "veinlets": 4
+  },
+  "leaf_form": {
+    "kind": "compound",
+    "leaflets": 5,
+    "spread_deg": 48.0
+  },
+  "leaf_glyphs": [],
+  "glyph_mix": 0.5,
+  "leaf_size": 0.62,
+  "leaf_spacing": 1.25,
+  "stem_leaf_spacing": 2.0,
+  "leaf_angle_deg": 48.0,
+  "leaf_angle_jitter_deg": 14.0,
+  "leaf_shape_jitter": 0.15,
+  "leaf_min": 0.5,
+  "fold_chance": 0.0,
+  "mirror_chance": 0.5,
+  "twist": 0.15,
+  "fruit": null,
+  "fruit_size": 0.0,
+  "fruit_at_scroll": 0.0,
+  "flower": {
+    "petals": 5,
+    "petal_width": 0.5,
+    "petal_notch": 0.14,
+    "center_radius": 0.3,
+    "stamens": 12,
+    "petal_lines": 3,
+    "twist_deg": 7.0
+  },
+  "flower_size": 0.5,
+  "flower_at_scroll": 0.65,
+  "bud_chance": 0.7,
+  "tendrils": false,
+  "tendril_width": 0.0,
+  "tendril_radius": 0.0,
+  "thorns": {
+    "spacing": 0.24,
+    "length": 0.075,
+    "width": 0.045
+  },
+  "stalk_width": 0.032,
+  "spiral_turns": 1.0,
+  "spiral_turns_jitter": 0.2,
+  "spiral_fill": 0.85,
+  "branch_width": [
+    0.85,
+    0.5
+  ]
+}

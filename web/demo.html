@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>kelm-border demo</title>
+    <style>
+      html, body { margin: 0; background: #0b0a08; }
+      body { font: 16px/1.6 "Kelmscott Mono", ui-monospace, monospace; }
+      kelm-border { min-height: 100vh; }
+      article { background: #f3ecd8; color: #0b0a08; padding: 40px 48px; min-height: calc(100vh - 72px - 100px); box-sizing: border-box; }
+      h1 { font-size: 34px; margin: 0 0 24px; }
+      p { margin: 0 0 18px; max-width: 70ch; }
+      #hud { position: fixed; right: 12px; bottom: 12px; color: #f3ecd8; font-size: 12px; opacity: .7; white-space: pre; }
+    </style>
+  </head>
+  <body>
+    <kelm-border margin="72" bottom-ratio="1.4" id="b">
+      <article>
+        <h1>Heere bigynneth the Book of the Tales of Caunterbury</h1>
+        <p>Whan that Aprille with his shoures soote the droghte of March hath perced to the roote, and bathed every veyne in swich licour of which vertu engendred is the flour; whan Zephirus eek with his sweete breeth inspired hath in every holt and heeth the tendre croppes, and the yonge sonne hath in the Ram his halfe cours yronne, and smale foweles maken melodye, that slepen al the nyght with open ye (so priketh hem Nature in hir corages), thanne longen folk to goon on pilgrimages.</p>
+        <p>Bifil that in that seson on a day, in Southwerk at the Tabard as I lay redy to wenden on my pilgrymage to Caunterbury with ful devout corage, at nyght was come into that hostelrye wel nyne and twenty in a compaignye of sondry folk, by aventure yfalle in felaweshipe, and pilgrimes were they alle, that toward Caunterbury wolden ryde.</p>
+        <p>The chambres and the stables weren wyde, and wel we weren esed atte beste. And shortly, whan the sonne was to reste, so hadde I spoken with hem everichon that I was of hir felaweshipe anon, and made forward erly for to ryse, to take oure wey ther as I yow devyse.</p>
+        <p>But nathelees, whil I have tyme and space, er that I ferther in this tale pace, me thynketh it acordaunt to resoun to telle yow al the condicioun of ech of hem, so as it semed me, and whiche they weren, and of what degree, and eek in what array that they were inne; and at a knyght than wol I first bigynne.</p>
+        <p>Resize the window. The border regenerates to fit; the article never moves.</p>
+      </article>
+    </kelm-border>
+    <div id="hud"></div>
+    <script type="module">
+      import init, { generate_svg, species_json } from "/src/wasm/kelm_wasm.js";
+      import { registerKelmBorder } from "/packages/kelm-border/src/index.ts";
+      await init();
+      const wanted = new URLSearchParams(location.search).get("species");
+      if (wanted) document.getElementById("b").setAttribute("species", wanted);
+      registerKelmBorder(generate_svg, species_json);
+      const hud = document.getElementById("hud");
+      document.getElementById("b").addEventListener("kelm-render", (e) => {
+        const d = e.detail;
+        hud.textContent = `${d.width}×${d.height} seed ${d.seed}\ngenerate ${d.generateMs.toFixed(1)} ms · ${(d.bytes / 1024).toFixed(0)} KB`;
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,10 @@
+[package]
+name = "kelm-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Procedural Kelmscott-style floral borders: geometry and scene generation"
+
+[dependencies]
+kurbo = { workspace = true }
+serde = { workspace = true }

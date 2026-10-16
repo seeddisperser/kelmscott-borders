@@ -1,0 +1,59 @@
+{
+  "name": "grapevine",
+  "leaf": {
+    "lobes": 5,
+    "lobe_depth": 0.26,
+    "sinus_width": 0.2,
+    "serration": 0.05,
+    "serration_freq": 14.0,
+    "tooth_sharp": 0.35,
+    "notch": 0.3,
+    "lobe_point": 0.08,
+    "tip_bias": 0.3,
+    "aspect": 0.9,
+    "vein_width": 0.028,
+    "veinlets": 3
+  },
+  "leaf_form": {
+    "kind": "simple"
+  },
+  "leaf_glyphs": [],
+  "glyph_mix": 0.5,
+  "leaf_size": 0.64,
+  "leaf_spacing": 1.2,
+  "stem_leaf_spacing": 2.2,
+  "leaf_angle_deg": 55.0,
+  "leaf_angle_jitter_deg": 15.0,
+  "leaf_shape_jitter": 0.18,
+  "leaf_min": 0.5,
+  "fold_chance": 0.0,
+  "mirror_chance": 0.5,
+  "twist": 0.18,
+  "fruit": {
+    "rows": 6,
+    "top_width": 3,
+    "row_pitch": 1.45,
+    "berry_pitch": 1.6,
+    "jitter": 0.14,
+    "shade": 0.16,
+    "taper": 0.25
+  },
+  "fruit_size": 0.42,
+  "fruit_at_scroll": 0.5,
+  "flower": null,
+  "flower_size": 0.0,
+  "flower_at_scroll": 0.0,
+  "bud_chance": 0.0,
+  "tendrils": true,
+  "tendril_width": 0.018,
+  "tendril_radius": 0.16,
+  "thorns": null,
+  "stalk_width": 0.03,
+  "spiral_turns": 1.1,
+  "spiral_turns_jitter": 0.2,
+  "spiral_fill": 0.85,
+  "branch_width": [
+    0.85,
+    0.45
+  ]
+}

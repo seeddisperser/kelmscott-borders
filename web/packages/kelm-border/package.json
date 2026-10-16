@@ -1,0 +1,16 @@
+{
+  "name": "kelm-border",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Procedural Kelmscott-style floral border as a web component and React wrapper",
+  "exports": {
+    ".": "./src/index.ts",
+    "./react": "./src/react.tsx"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": { "optional": true }
+  }
+}

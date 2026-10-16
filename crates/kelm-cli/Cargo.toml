@@ -1,0 +1,14 @@
+[package]
+name = "kelm-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "kelm"
+path = "src/main.rs"
+
+[dependencies]
+kelm-core = { path = "../kelm-core" }
+serde_json = { workspace = true }
+kurbo = { workspace = true }
