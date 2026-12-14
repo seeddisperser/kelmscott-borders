@@ -1,9 +1,9 @@
 //! Scene → SVG string. Numbers are written with one decimal to keep the
 //! document small; at CSS pixel scale that is well below visible error.
 
-use crate::scene::{Layer, Paint, Scene};
+use crate::scene::{Anim, Layer, Paint, Scene};
 use crate::style::Style;
-use kurbo::{BezPath, PathEl, Rect};
+use kurbo::{BezPath, PathEl, Point, Rect};
 use std::fmt::Write;
 
 /// Fixed-point with one decimal, trailing ".0" dropped. Hand-rolled because
@@ -49,35 +49,63 @@ fn pt(out: &mut String, x: f64, y: f64) {
     num(out, y);
 }
 
-/// Compact SVG path data for a `BezPath`.
+/// Write an integer count of tenths as a decimal, preceded by a space
+/// unless it follows a command letter or carries its own minus sign.
+fn tenths(out: &mut String, v: i64, after_cmd: bool) {
+    if !after_cmd && v >= 0 {
+        out.push(' ');
+    }
+    if v < 0 {
+        out.push('-');
+    }
+    let a = v.unsigned_abs();
+    let _ = write!(out, "{}", a / 10);
+    if a % 10 != 0 {
+        out.push('.');
+        out.push((b'0' + (a % 10) as u8) as char);
+    }
+}
+
+/// Compact SVG path data for a `BezPath`: coordinates rounded to tenths,
+/// relative after the first move, repeated commands left implicit.
+/// Deltas are taken between rounded points, so rounding never drifts.
 pub fn path_data(path: &BezPath) -> String {
-    let mut d = String::with_capacity(path.elements().len() * 16);
+    let mut d = String::with_capacity(path.elements().len() * 12);
+    let t = |p: Point| ((p.x * 10.0).round() as i64, (p.y * 10.0).round() as i64);
+    let mut cur = (0i64, 0i64);
+    let mut start = cur;
+    // The last command written; pairs after a relative 'm' are implicit 'l'.
+    let mut last = ' ';
     for el in path.elements() {
-        match *el {
-            PathEl::MoveTo(p) => {
-                d.push('M');
-                pt(&mut d, p.x, p.y);
+        let (c, pts): (char, Vec<(i64, i64)>) = match *el {
+            PathEl::MoveTo(p) => ('m', vec![t(p)]),
+            PathEl::LineTo(p) => ('l', vec![t(p)]),
+            PathEl::QuadTo(a, p) => ('q', vec![t(a), t(p)]),
+            PathEl::CurveTo(a, b, p) => ('c', vec![t(a), t(b), t(p)]),
+            PathEl::ClosePath => {
+                d.push('z');
+                last = 'z';
+                cur = start;
+                continue;
             }
-            PathEl::LineTo(p) => {
-                d.push('L');
-                pt(&mut d, p.x, p.y);
-            }
-            PathEl::QuadTo(a, p) => {
-                d.push('Q');
-                pt(&mut d, a.x, a.y);
-                d.push(' ');
-                pt(&mut d, p.x, p.y);
-            }
-            PathEl::CurveTo(a, b, p) => {
-                d.push('C');
-                pt(&mut d, a.x, a.y);
-                d.push(' ');
-                pt(&mut d, b.x, b.y);
-                d.push(' ');
-                pt(&mut d, p.x, p.y);
-            }
-            PathEl::ClosePath => d.push('Z'),
+        };
+        let absolute = last == ' ';
+        let origin = if absolute { (0, 0) } else { cur };
+        let implied = !absolute && (last == c && c != 'm' || last == 'm' && c == 'l');
+        if !implied {
+            d.push(if absolute { 'M' } else { c });
         }
+        for (i, q) in pts.iter().enumerate() {
+            tenths(&mut d, q.0 - origin.0, i == 0 && !implied);
+            tenths(&mut d, q.1 - origin.1, false);
+        }
+        let end = *pts.last().unwrap();
+        cur = end;
+        if c == 'm' {
+            start = end;
+        }
+        // After the absolute 'M' an implicit pair would be absolute too.
+        last = if absolute { 'M' } else { c };
     }
     d
 }
@@ -101,6 +129,60 @@ fn color<'a>(paint: Paint, style: &'a Style) -> &'a str {
     }
 }
 
+/// Growth animation, as CSS inside the SVG so it plays wherever the SVG is
+/// shown. Every animated item carries `--a` (start) and `--d` (duration) as
+/// fractions of `--kelm-dur`.
+const ANIM_CSS: &str = concat!(
+    ".kd,.kg{animation-fill-mode:both;animation-duration:calc(var(--d)*var(--kelm-dur,4.5s));",
+    "animation-delay:calc(var(--a)*var(--kelm-dur,4.5s))}",
+    ".kd{stroke-dasharray:1 2;animation-name:kelm-draw;animation-timing-function:linear}",
+    ".kg{animation-name:kelm-grow;animation-timing-function:cubic-bezier(.2,.75,.3,1)}",
+    "@keyframes kelm-draw{from{stroke-dashoffset:1.02}to{stroke-dashoffset:0}}",
+    "@keyframes kelm-grow{from{opacity:0;transform:scale(.2) rotate(-18deg)}55%{opacity:1}to{opacity:1;transform:none}}",
+    "@media (prefers-reduced-motion:reduce){.kd,.kg{animation:none}}",
+);
+
+/// Fraction with three decimals, trailing zeros dropped.
+fn frac(out: &mut String, x: f64) {
+    let v = (x.clamp(0.0, 1.0) * 1000.0).round() as u32;
+    if v == 1000 {
+        out.push('1');
+    } else {
+        let _ = write!(out, "0.{:03}", v);
+        while out.ends_with('0') {
+            out.pop();
+        }
+        if out.ends_with('.') {
+            out.push('0');
+        }
+    }
+}
+
+/// Timing attributes for an animated item.
+fn anim_attrs(out: &mut String, anim: &Anim, total: f64) {
+    let (t0, dur, class) = match *anim {
+        Anim::Still => return,
+        Anim::Draw { t0, dur } => (t0, dur, "kd"),
+        Anim::Grow { t0, dur, .. } => (t0, dur, "kg"),
+        Anim::Reveal { .. } => return,
+    };
+    if class == "kd" {
+        out.push_str(r#" pathLength="1""#);
+    }
+    let _ = write!(out, r#" class="{class}" style="--a:"#);
+    frac(out, t0 / total);
+    out.push_str(";--d:");
+    frac(out, (dur / total).max(0.001));
+    if let Anim::Grow { origin, .. } = anim {
+        out.push_str(";transform-origin:");
+        num(out, origin.x);
+        out.push_str("px ");
+        num(out, origin.y);
+        out.push_str("px");
+    }
+    out.push('"');
+}
+
 /// Render with the default element id prefix.
 pub fn to_svg(scene: &Scene, style: &Style) -> String {
     to_svg_with_id(scene, style, "kelm")
@@ -111,7 +193,9 @@ pub fn to_svg_with_id(scene: &Scene, style: &Style, id: &str) -> String {
     let mut s = String::with_capacity(scene.items.len() * 160 + 512);
     let _ = write!(
         s,
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" class="kelm-border" data-half-waves="{a},{b},{c},{d}" stroke-linecap="round" stroke-linejoin="round" paint-order="stroke" fill="none">"#,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" class="kelm-border" data-tier="{tier}" data-half-waves="{a},{b},{c},{d}" stroke-linecap="round" stroke-linejoin="round" paint-order="stroke" fill="none"{dur}>"#,
+        dur = if style.animate { format!(r#" style="--kelm-dur:{}s""#, style.animate_seconds) } else { String::new() },
+        tier = scene.stats.tier,
         w = scene.width,
         h = scene.height,
         a = scene.stats.half_waves[0],
@@ -124,7 +208,31 @@ pub fn to_svg_with_id(scene: &Scene, style: &Style, id: &str) -> String {
     let _ = write!(s, r#"<defs><clipPath id="{id}-foliage"><path clip-rule="evenodd" d=""#);
     rect_data(&mut s, &scene.foliage.outer);
     rect_data(&mut s, &scene.foliage.inner);
-    s.push_str(r#""/></clipPath></defs>"#);
+    s.push_str(r#""/></clipPath>"#);
+    let total = scene.anim_end().max(1e-9);
+    if style.animate {
+        // One mask per revealed shape: its centreline, drawn on in white.
+        for (i, r) in scene.reveals.iter().enumerate() {
+            let _ = write!(
+                s,
+                r#"<mask id="{id}-r{i}" maskUnits="userSpaceOnUse" x="0" y="0" width="{w}" height="{h}"><path d=""#,
+                w = scene.width,
+                h = scene.height
+            );
+            s.push_str(&path_data(&r.path));
+            s.push_str(r##"" stroke="#fff" stroke-width=""##);
+            num(&mut s, r.width);
+            s.push('"');
+            anim_attrs(&mut s, &Anim::Draw { t0: r.t0, dur: r.dur }, total);
+            s.push_str("/></mask>");
+        }
+    }
+    s.push_str("</defs>");
+    if style.animate {
+        s.push_str("<style>");
+        s.push_str(ANIM_CSS);
+        s.push_str("</style>");
+    }
 
     let mut in_clip = false;
     let mut current_layer: Option<Layer> = None;
@@ -159,6 +267,16 @@ pub fn to_svg_with_id(scene: &Scene, style: &Style, id: &str) -> String {
             s.push_str(r#"" stroke-width=""#);
             num(&mut s, st.width);
             s.push('"');
+            if item.butt {
+                s.push_str(r#" stroke-linecap="butt""#);
+            }
+        }
+        if style.animate {
+            if let Anim::Reveal { mask, .. } = item.anim {
+                let _ = write!(s, r#" mask="url(#{id}-r{mask})""#);
+            } else {
+                anim_attrs(&mut s, &item.anim, total);
+            }
         }
         s.push_str("/>");
     }
@@ -176,6 +294,33 @@ pub fn to_svg_with_id(scene: &Scene, style: &Style, id: &str) -> String {
 mod tests {
     use super::*;
     use kurbo::Point;
+
+    #[test]
+    fn animated_svg_carries_timings() {
+        let mut spec = crate::BorderSpec::default();
+        spec.style.animate = true;
+        let svg = crate::render_svg(&spec);
+        assert!(svg.contains("@keyframes kelm-draw") && svg.contains("--kelm-dur:4.5s"));
+        assert!(svg.contains(r#"class="kd""#) && svg.contains(r#"class="kg""#));
+        assert!(svg.contains("<mask id=\"kelm-r0\""), "branches are revealed through masks");
+        assert!(svg.contains("transform-origin:"));
+        spec.style.animate = false;
+        let still = crate::render_svg(&spec);
+        assert!(!still.contains("kelm-draw") && !still.contains("--a:"));
+    }
+
+    #[test]
+    fn fractions_are_compact() {
+        let mut o = String::new();
+        frac(&mut o, 0.5);
+        o.push(' ');
+        frac(&mut o, 0.0123);
+        o.push(' ');
+        frac(&mut o, 1.2);
+        o.push(' ');
+        frac(&mut o, 0.0);
+        assert_eq!(o, "0.5 0.012 1 0.0");
+    }
 
     #[test]
     fn numbers_are_compact() {
@@ -200,6 +345,14 @@ mod tests {
         p.move_to(Point::new(0.0, 0.0));
         p.curve_to(Point::new(1.0, 2.0), Point::new(3.0, 4.0), Point::new(5.0, 6.0));
         p.close_path();
-        assert_eq!(path_data(&p), "M0 0C1 2 3 4 5 6Z");
+        assert_eq!(path_data(&p), "M0 0c1 2 3 4 5 6z");
+        let mut q = BezPath::new();
+        q.move_to(Point::new(10.0, 10.0));
+        q.line_to(Point::new(12.5, 9.0));
+        q.line_to(Point::new(12.0, 9.0));
+        q.close_path();
+        q.move_to(Point::new(20.0, 20.0));
+        q.line_to(Point::new(21.0, 20.0));
+        assert_eq!(path_data(&q), "M10 10l2.5-1-0.5 0zm10 10 1 0");
     }
 }

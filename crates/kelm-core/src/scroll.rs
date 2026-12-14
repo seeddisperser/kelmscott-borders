@@ -174,7 +174,7 @@ pub fn pockets(stem: &Stem, stem_pts: &[Point], ring: &Ring, style: &Style) -> V
 }
 
 /// Grow a branch from the stem into a pocket.
-fn curl_into(stem_pts: &[Point], pocket: &Pocket, species: &Species, rng: &mut Rng) -> Option<Vec<Point>> {
+pub fn curl_into(stem_pts: &[Point], pocket: &Pocket, species: &Species, rng: &mut Rng) -> Option<Vec<Point>> {
     let samples = polyline_samples(stem_pts);
     // Closest stem sample to the pocket centre.
     let (ci, _) = samples
@@ -251,12 +251,27 @@ fn curl_into(stem_pts: &[Point], pocket: &Pocket, species: &Species, rng: &mut R
     Some(pts)
 }
 
-pub fn grow(stem: &Stem, stem_pts: &[Point], ring: &Ring, style: &Style, species: &Species, seed: u64) -> (Vec<Pocket>, Vec<Branch>) {
+/// Grow a spiral into every pocket except those on sides in `braid`; those
+/// pockets are returned (second list) for the caller to fill another way.
+pub fn grow(
+    stem: &Stem,
+    stem_pts: &[Point],
+    ring: &Ring,
+    style: &Style,
+    species: &Species,
+    seed: u64,
+    braid: [bool; 4],
+) -> (Vec<Pocket>, Vec<Branch>, Vec<Pocket>) {
     let w_ref = ring.margins().mean();
     let sw = style.stem_width * w_ref;
     let pockets = pockets(stem, stem_pts, ring, style);
     let mut branches = Vec::with_capacity(pockets.len());
+    let mut braided = Vec::new();
     for p in &pockets {
+        if p.key[0] < 4 && braid[p.key[0] as usize] {
+            braided.push(p.clone());
+            continue;
+        }
         let mut rng = Rng::keyed(seed, &p.key);
         if let Some(pts) = curl_into(stem_pts, p, species, &mut rng) {
             branches.push(Branch {
@@ -269,5 +284,5 @@ pub fn grow(stem: &Stem, stem_pts: &[Point], ring: &Ring, style: &Style, species
             });
         }
     }
-    (pockets, branches)
+    (pockets, branches, braided)
 }

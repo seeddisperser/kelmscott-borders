@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>kelm — the IDE as illuminated manuscript</title>
+    <link rel="stylesheet" href="/src/ide.css" />
+  </head>
+  <body>
+    <header id="titlebar">
+      <span class="lights"><i></i><i></i><i></i></span>
+      <span class="title">floral-border — <b id="title-file">stem.rs</b></span>
+    </header>
+
+    <main id="work">
+      <kelm-border id="pane-side" class="pane" species="rose" seed="11" margin="30" bottom-ratio="1" animate>
+        <section class="sheet">
+          <h2 class="rubric">Explorer</h2>
+          <ul id="tree"></ul>
+        </section>
+      </kelm-border>
+      <div class="gutter col" data-var="--side" data-sign="1"></div>
+
+      <div id="center">
+        <kelm-border id="pane-editor" class="pane" species="grapevine" seed="3" margin="34" bottom-ratio="1" animate>
+          <section class="sheet editor">
+            <nav id="tabs"></nav>
+            <div id="code"></div>
+          </section>
+        </kelm-border>
+        <div class="gutter row" data-var="--term" data-sign="-1"></div>
+        <kelm-border id="pane-term" class="pane" species="grapevine" seed="29" margin="28" bottom-ratio="1" animate>
+          <section class="sheet terminal">
+            <h2 class="rubric">Terminal</h2>
+            <pre id="term"></pre>
+          </section>
+        </kelm-border>
+      </div>
+
+      <div class="gutter col" data-var="--right" data-sign="-1"></div>
+      <kelm-border id="pane-outline" class="pane" species="rose" seed="47" margin="30" bottom-ratio="1" animate>
+        <section class="sheet">
+          <h2 class="rubric">Outline</h2>
+          <ul id="outline"></ul>
+        </section>
+      </kelm-border>
+    </main>
+
+    <footer id="statusbar">
+      <span>⚘ master</span>
+      <span id="status-pos">Ln 1, Col 1</span>
+      <span class="right">Kelmscott Mono · UTF-8 · <span id="status-lang">Rust</span></span>
+    </footer>
+
+    <script type="module" src="/src/ide.ts"></script>
+  </body>
+</html>

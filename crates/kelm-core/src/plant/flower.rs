@@ -1,7 +1,7 @@
 //! Flowers: a flat five-petal dog rose seen face-on, and a bud in profile.
 
 use crate::curve::tapered_outline;
-use crate::plant::leaf::{LeafGlyph, LeafModel};
+use crate::plant::leaf::{Individual, LeafGlyph, LeafModel, View};
 use crate::rng::Rng;
 use kurbo::{Affine, BezPath, Circle, Point, Shape, Vec2};
 use serde::{Deserialize, Serialize};
@@ -104,8 +104,11 @@ impl FlowerModel {
             aspect: 0.55,
             vein_width: 0.03,
             veinlets: 0,
+            asymmetry: 0.0,
+            tooth_jitter: 0.0,
+            individual: Individual::default(),
         };
-        let mut g = body.glyph(0.01, None);
+        let mut g = body.glyph(0.01, &View::Flat);
         g.veins.clear();
         // Two petal seams and three sepals.
         for side in [-1.0, 1.0] {

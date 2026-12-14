@@ -14,7 +14,13 @@ export interface KelmBorderProps {
   species?: string;
   ink?: string;
   paper?: string;
+  /** Rule set: "auto" picks from the band width; "wave" is the narrow-frame form. */
+  tier?: "auto" | "rules" | "wave" | "scroll";
   debug?: boolean;
+  /** Grow the border in on load (`true` or "load"), or also after every resize ("always"). */
+  animate?: "load" | "always" | boolean;
+  /** Length of the growth animation, seconds. */
+  animateSeconds?: number;
   className?: string;
   style?: CSSProperties;
   children?: ReactNode;
@@ -26,7 +32,7 @@ export interface KelmBorderProps {
  * startup (after wasm init) before mounting.
  */
 export const KelmBorder = forwardRef<KelmBorderElement | null, KelmBorderProps>(function KelmBorder(
-  { margin = 72, bottomRatio = 1.4, margins, seed, species, ink, paper, debug, className, style, children, onRender },
+  { margin = 72, bottomRatio = 1.4, margins, seed, species, ink, paper, tier, debug, animate, animateSeconds, className, style, children, onRender },
   ref,
 ) {
   const el = useRef<KelmBorderElement | null>(null);
@@ -48,7 +54,10 @@ export const KelmBorder = forwardRef<KelmBorderElement | null, KelmBorderProps>(
     species,
     ink,
     paper,
+    tier,
     debug: debug ? "" : undefined,
+    animate: animate === true ? "load" : animate || undefined,
+    "animate-seconds": animateSeconds === undefined ? undefined : String(animateSeconds),
     class: className,
   };
   for (const k of Object.keys(attrs)) if (attrs[k] === undefined) delete attrs[k];

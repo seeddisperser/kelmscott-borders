@@ -21,11 +21,26 @@ pub struct FruitModel {
     pub shade: f64,
     /// Berries shrink toward the bottom by this fraction.
     pub taper: f64,
+    /// Chance an edge berry is missing, for a looser, hand-cut cluster.
+    pub drop_chance: f64,
+    /// Small pointed bracts capping the cluster.
+    pub bracts: bool,
 }
 
 impl Default for FruitModel {
     fn default() -> Self {
-        FruitModel { rows: 6, top_width: 3, row_pitch: 1.45, berry_pitch: 1.6, jitter: 0.14, shade: 0.16, taper: 0.25 }
+        // Kelmscott grapes are plain paper discs with clear ink between them.
+        FruitModel {
+            rows: 6,
+            top_width: 3,
+            row_pitch: 1.95,
+            berry_pitch: 2.25,
+            jitter: 0.26,
+            shade: 0.0,
+            taper: 0.12,
+            drop_chance: 0.3,
+            bracts: false,
+        }
     }
 }
 
@@ -60,7 +75,7 @@ impl FruitModel {
                     self.top_width as usize
                 } else {
                     let u = (i - 1) as f64 / (rows as f64 - 1.0).max(1.0);
-                    ((peak as f64) * (1.0 - u.powf(1.4))).round().max(1.0) as usize
+                    ((peak as f64) * (1.0 - u.powf(1.4)) + rng.jitter(0.6)).round().max(1.0) as usize
                 }
             })
             .collect();
@@ -74,6 +89,10 @@ impl FruitModel {
             let y = rb + i as f64 * self.row_pitch * rb;
             let r = rb * (1.0 - self.taper * u) * rng.range(0.92, 1.0);
             for j in 0..wi {
+                let edge = j == 0 || j + 1 == wi;
+                if i > 0 && wi > 1 && edge && rng.chance(self.drop_chance) {
+                    continue;
+                }
                 let x = (j as f64 - (wi as f64 - 1.0) / 2.0) * self.berry_pitch * rb;
                 let jitter = Vec2::new(rng.jitter(self.jitter * rb), rng.jitter(self.jitter * rb));
                 let c = top + d * y + n * x + jitter;
@@ -95,7 +114,7 @@ impl FruitModel {
 
         // Bracts: two or three small pointed leaves hugging the top.
         let mut bracts = BezPath::new();
-        for k in 0..3 {
+        for k in 0..if self.bracts { 3 } else { 0 } {
             let ang = (k as f64 - 1.0) * 0.9 + rng.jitter(0.2);
             let dir = Vec2::new(d.x * ang.cos() - d.y * ang.sin(), d.x * ang.sin() + d.y * ang.cos());
             let side = Vec2::new(-dir.y, dir.x);
@@ -118,7 +137,7 @@ mod tests {
     #[test]
     fn cluster_hangs_away_from_attach() {
         let c = FruitModel::default().cluster(Point::new(0.0, 0.0), Point::new(0.0, 40.0), 40.0, &mut Rng::new(1));
-        assert!(c.berries.len() > 12);
+        assert!(c.berries.len() > 10);
         assert!(c.berries.iter().all(|b| b.center.y > 10.0 && b.center.y < 70.0));
         assert_eq!(c.berries.len(), c.shades.len());
     }

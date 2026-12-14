@@ -8,3 +8,4 @@ description = "Procedural Kelmscott-style floral borders: geometry and scene gen
 [dependencies]
 kurbo = { workspace = true }
 serde = { workspace = true }
+serde_json = { workspace = true }

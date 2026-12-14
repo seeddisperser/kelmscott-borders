@@ -13,6 +13,12 @@
  *
  * The element is `display: block`; size it like any box. Content is laid
  * out inside the margins; the SVG sits behind it and regenerates on resize.
+ *
+ * `animate` grows the border in on load: stems draw themselves, spirals
+ * unfurl, and leaves and fruit open as the plant reaches them. Resizes then
+ * reflow it without animating. `animate="always"` also regrows after each
+ * resize settles.
+ * `animate-seconds` sets the length. Reduced-motion users see it still.
  */
 
 export type Generate = (specJson: string) => string;
@@ -29,8 +35,10 @@ export interface KelmSpec {
   height: number;
   margins: Margins;
   seed: number;
-  style?: Record<string, number | string>;
+  style?: Record<string, number | string | boolean>;
   species?: Record<string, unknown>;
+  /** Rule set: "auto" (from the band width), "rules", "wave" or "scroll". */
+  tier?: "auto" | "rules" | "wave" | "scroll";
   debug?: boolean;
 }
 
@@ -76,13 +84,16 @@ const TEMPLATE = `
 `;
 
 export class KelmBorderElement extends HTMLElement {
-  static observedAttributes = ["margin", "margins", "bottom-ratio", "seed", "ink", "paper", "debug", "species"];
+  static observedAttributes = ["margin", "margins", "bottom-ratio", "seed", "ink", "paper", "debug", "species", "tier", "animate", "animate-seconds"];
 
   private svgHost!: HTMLDivElement;
   private content!: HTMLDivElement;
   private observer?: ResizeObserver;
   private timer = 0;
+  private settleTimer = 0;
   private lastKey = "";
+  private lastSize = "";
+  private grown = false;
   /** Extra style/species overrides, set from script. */
   style_overrides: Record<string, number | string> = {};
   species_overrides: Record<string, unknown> = {};
@@ -95,7 +106,7 @@ export class KelmBorderElement extends HTMLElement {
       this.content = root.querySelector(".content")!;
     }
     this.applyMargins();
-    this.observer = new ResizeObserver(() => this.scheduleRender());
+    this.observer = new ResizeObserver(() => this.onResize());
     this.observer.observe(this);
     this.scheduleRender();
   }
@@ -103,6 +114,32 @@ export class KelmBorderElement extends HTMLElement {
   disconnectedCallback(): void {
     this.observer?.disconnect();
     clearTimeout(this.timer);
+    clearTimeout(this.settleTimer);
+  }
+
+  /** "none", "load" or "always". */
+  get animateMode(): "none" | "load" | "always" {
+    const a = this.getAttribute("animate");
+    if (a === null || a === "false" || a === "none") return "none";
+    return a === "always" ? "always" : "load";
+  }
+
+  private onResize(): void {
+    const r = this.getBoundingClientRect();
+    const size = `${Math.round(r.width)}x${Math.round(r.height)}`;
+    if (size === this.lastSize) return;
+    this.lastSize = size;
+    this.scheduleRender();
+    if (this.grown && this.animateMode === "always") {
+      // Follow the drag statically, then grow in once it settles.
+      clearTimeout(this.settleTimer);
+      this.settleTimer = window.setTimeout(() => this.render(true), 400);
+    }
+  }
+
+  /** Play the growth animation again. */
+  replay(): void {
+    this.render(true);
   }
 
   attributeChangedCallback(): void {
@@ -140,13 +177,16 @@ export class KelmBorderElement extends HTMLElement {
 
   scheduleRender(): void {
     clearTimeout(this.timer);
-    this.timer = window.setTimeout(() => this.render(), 80);
+    this.timer = window.setTimeout(() => this.render(!this.grown && this.animateMode !== "none"), 80);
   }
 
   /** Build the spec the wasm generator will receive. */
-  spec(): KelmSpec {
+  spec(animated = false): KelmSpec {
     const r = this.getBoundingClientRect();
-    const style: Record<string, number | string> = { ...this.style_overrides };
+    const style: Record<string, number | string | boolean> = { ...this.style_overrides };
+    style.animate = animated;
+    const secs = Number(this.getAttribute("animate-seconds"));
+    if (secs > 0) style.animate_seconds = secs;
     const ink = this.getAttribute("ink");
     const paper = this.getAttribute("paper");
     if (ink) style.ink = ink;
@@ -167,19 +207,21 @@ export class KelmBorderElement extends HTMLElement {
       seed: this.seed,
       style,
       species,
+      tier: (this.getAttribute("tier") as KelmSpec["tier"]) ?? "auto",
       debug: this.hasAttribute("debug"),
     };
   }
 
-  render(): void {
+  render(animated = false): void {
     if (!generator) {
       pending.add(this);
       return;
     }
-    const spec = this.spec();
+    const spec = this.spec(animated);
     if (spec.width < 2 || spec.height < 2) return;
     const key = JSON.stringify(spec);
-    if (key === this.lastKey) return;
+    if (key === this.lastKey && !animated) return;
+    if (animated) this.grown = true;
     this.lastKey = key;
     const t0 = performance.now();
     const svg = generator(key);
@@ -187,7 +229,7 @@ export class KelmBorderElement extends HTMLElement {
     this.svgHost.innerHTML = svg;
     this.dispatchEvent(
       new CustomEvent("kelm-render", {
-        detail: { width: spec.width, height: spec.height, seed: spec.seed, generateMs: t1 - t0, bytes: svg.length },
+        detail: { width: spec.width, height: spec.height, seed: spec.seed, generateMs: t1 - t0, bytes: svg.length, animated },
       }),
     );
   }

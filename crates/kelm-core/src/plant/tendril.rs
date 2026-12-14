@@ -4,12 +4,12 @@ use crate::curve::rotate;
 use kurbo::{Point, Vec2};
 use std::f64::consts::PI;
 
-/// A polyline that leaves `attach` along `dir`, bends gently for `lead`,
-/// then curls `turns` times with sense `sign` into a coil of `radius`.
-pub fn tendril(attach: Point, dir: Vec2, lead: f64, radius: f64, turns: f64, sign: f64) -> Vec<Point> {
+/// A polyline that leaves `attach` along `dir`, bends for `lead`, then
+/// curls `turns` times with sense `sign` into a coil of `radius`. A `bend`
+/// against the coil's sense gives an S; with it, a C.
+pub fn tendril(attach: Point, dir: Vec2, lead: f64, radius: f64, turns: f64, sign: f64, bend: f64) -> Vec<Point> {
     let mut pts = Vec::new();
     let n_lead = 6;
-    let bend = sign * 0.6;
     let mut p = attach;
     let mut d = dir;
     pts.push(p);

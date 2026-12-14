@@ -48,16 +48,23 @@ pub fn polyline_samples(pts: &[Point]) -> Vec<Sample> {
 
 /// Catmull-Rom → cubic Bézier through every point of a polyline.
 pub fn smooth_polyline(pts: &[Point]) -> BezPath {
+    if pts.is_empty() {
+        return BezPath::new();
+    }
+    smooth_range(pts, 0, pts.len() - 1)
+}
+
+/// The part of `smooth_polyline(pts)` between points `a` and `b`, curve for
+/// curve, so a piece can be redrawn exactly over the whole.
+pub fn smooth_range(pts: &[Point], a: usize, b: usize) -> BezPath {
     let mut path = BezPath::new();
     let n = pts.len();
-    if n == 0 {
+    if n == 0 || a >= n {
         return path;
     }
-    path.move_to(pts[0]);
-    if n == 1 {
-        return path;
-    }
-    for i in 0..n - 1 {
+    let b = b.min(n - 1);
+    path.move_to(pts[a]);
+    for i in a..b {
         let p0 = if i == 0 { pts[0] } else { pts[i - 1] };
         let p1 = pts[i];
         let p2 = pts[i + 1];
@@ -67,6 +74,65 @@ pub fn smooth_polyline(pts: &[Point]) -> BezPath {
         path.curve_to(c1, c2, p2);
     }
     path
+}
+
+/// Resample a polyline at even arc-length `step`, with tangents averaged
+/// over a few neighbours so corners in a coarse input do not jump.
+pub fn resample(pts: &[Point], step: f64) -> Vec<Sample> {
+    let src = polyline_samples(pts);
+    let total = src.last().map(|s| s.s).unwrap_or(0.0);
+    if src.len() < 2 || total <= 0.0 || step <= 0.0 {
+        return src;
+    }
+    let n = ((total / step).ceil() as usize).max(1);
+    let mut out: Vec<Point> = Vec::with_capacity(n + 1);
+    let mut j = 0;
+    for i in 0..=n {
+        let s = total * i as f64 / n as f64;
+        while j + 2 < src.len() && src[j + 1].s < s {
+            j += 1;
+        }
+        let (a, b) = (&src[j], &src[j + 1]);
+        let t = if b.s > a.s { ((s - a.s) / (b.s - a.s)).clamp(0.0, 1.0) } else { 0.0 };
+        out.push(a.pos.lerp(b.pos, t));
+    }
+    let k = 2;
+    (0..out.len())
+        .map(|i| {
+            let d = out[(i + k).min(out.len() - 1)] - out[i.saturating_sub(k)];
+            let tangent = if d.hypot() > 1e-12 { d.normalize() } else { Vec2::new(1.0, 0.0) };
+            Sample { pos: out[i], tangent, s: total * i as f64 / n as f64 }
+        })
+        .collect()
+}
+
+/// Ramer–Douglas–Peucker on an open polyline.
+pub fn simplify(pts: &[Point], tol: f64) -> Vec<Point> {
+    if pts.len() < 3 {
+        return pts.to_vec();
+    }
+    let mut keep = vec![false; pts.len()];
+    keep[0] = true;
+    keep[pts.len() - 1] = true;
+    let mut stack = vec![(0, pts.len() - 1)];
+    while let Some((a, b)) = stack.pop() {
+        let (pa, pb) = (pts[a], pts[b]);
+        let ab = pb - pa;
+        let len = ab.hypot();
+        let mut best = (0.0, a);
+        for i in a + 1..b {
+            let d = if len > 1e-12 { (pts[i] - pa).cross(ab).abs() / len } else { (pts[i] - pa).hypot() };
+            if d > best.0 {
+                best = (d, i);
+            }
+        }
+        if best.0 > tol {
+            keep[best.1] = true;
+            stack.push((a, best.1));
+            stack.push((best.1, b));
+        }
+    }
+    pts.iter().zip(keep).filter(|(_, k)| *k).map(|(p, _)| *p).collect()
 }
 
 /// Closed outline of a polyline stroked with a width that varies along it.
@@ -118,6 +184,24 @@ mod tests {
         for g in gaps {
             assert!((g - mean).abs() < mean * 0.35, "gap {g} vs mean {mean}");
         }
+    }
+
+    #[test]
+    fn smooth_range_matches_whole() {
+        let pts: Vec<Point> = (0..8).map(|i| Point::new(i as f64 * 7.0, (i as f64 * 0.9).sin() * 9.0)).collect();
+        let whole = smooth_polyline(&pts);
+        let part = smooth_range(&pts, 2, 5);
+        let w: Vec<_> = whole.elements().iter().skip(3).take(3).cloned().collect();
+        let p: Vec<_> = part.elements().iter().skip(1).cloned().collect();
+        assert_eq!(w, p);
+    }
+
+    #[test]
+    fn resample_is_even() {
+        let pts = vec![Point::new(0.0, 0.0), Point::new(100.0, 0.0), Point::new(100.0, 50.0)];
+        let s = resample(&pts, 10.0);
+        assert_eq!(s.len(), 16);
+        assert!((s[5].pos - Point::new(50.0, 0.0)).hypot() < 1e-9);
     }
 
     #[test]

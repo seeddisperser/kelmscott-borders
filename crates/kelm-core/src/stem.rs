@@ -231,6 +231,23 @@ mod tests {
     }
 
     #[test]
+    fn quarters_grow_from_two_origins() {
+        let spec = crate::BorderSpec::default();
+        let stem = build(&spec.foliage_ring(), &spec.style, spec.seed);
+        let ([a, b, c, d], total) = quarters(&stem);
+        let start = |p: &BezPath| match p.elements()[0] {
+            kurbo::PathEl::MoveTo(q) => q,
+            _ => panic!("no move"),
+        };
+        let end = |p: &BezPath| p.segments().last().unwrap().eval(1.0);
+        let near = |p: Point, q: Point| (p - q).hypot() < 1e-6;
+        assert!(near(start(&a), start(&d)), "first and last quarters start at the stem start");
+        assert!(near(start(&b), start(&c)), "middle quarters start halfway round");
+        assert!(near(end(&a), end(&b)) && near(end(&c), end(&d)), "and meet in pairs");
+        assert!(total > 0.0);
+    }
+
+    #[test]
     fn stem_is_closed_and_smooth() {
         let style = Style::default();
         for (w, h, m) in sizes() {
@@ -274,4 +291,104 @@ mod tests {
             prev = cur;
         }
     }
+}
+
+/// A second strand woven through the main stem along a narrow side: the
+/// main wave mirrored across the band's centre line, so the two cross at
+/// every node's mid-wave. Morris cut his narrow outer borders this way, as
+/// a double S, in place of the spirals of the wide ones.
+pub struct Twin {
+    pub path: BezPath,
+    /// Short pieces of the main stem to draw back over the twin at every
+    /// second crossing, so the strands interlace rather than overlap.
+    pub main_over: Vec<BezPath>,
+}
+
+/// Build the twin strands for every side marked in `braid`. The twin starts
+/// and ends where it crosses the main stem (the middle of the first and
+/// last half-wave), so it appears to split off and rejoin it.
+pub fn twins(stem: &Stem, ring: &Ring, braid: [bool; 4]) -> Vec<Twin> {
+    let mut out = Vec::new();
+    for side in Side::ALL {
+        if !braid[side.index()] {
+            continue;
+        }
+        let f = ring.frame(side);
+        let mirror = |p: Point| {
+            let (s, t) = f.to_local(p);
+            f.to_world(s, -t)
+        };
+        let waves: Vec<&HalfWave> = stem.waves.iter().filter(|w| w.side == side).collect();
+        let n = waves.len();
+        if n < 2 {
+            continue;
+        }
+        let mut path = BezPath::new();
+        let mut main_over = Vec::new();
+        for (k, w) in waves.iter().enumerate() {
+            let m = CubicBez::new(mirror(w.cubic.p0), mirror(w.cubic.p1), mirror(w.cubic.p2), mirror(w.cubic.p3));
+            let (lo, hi) = (if k == 0 { 0.5 } else { 0.0 }, if k == n - 1 { 0.5 } else { 1.0 });
+            let part = m.subsegment(lo..hi);
+            if path.elements().is_empty() {
+                path.move_to(part.p0);
+            }
+            path.curve_to(part.p1, part.p2, part.p3);
+            // The crossing is at mid-wave; alternate which strand is on top.
+            if k % 2 == 1 {
+                let c = w.cubic.subsegment(0.4..0.6);
+                let mut over = BezPath::new();
+                over.move_to(c.p0);
+                over.curve_to(c.p1, c.p2, c.p3);
+                main_over.push(over);
+            }
+        }
+        out.push(Twin { path, main_over });
+    }
+    out
+}
+
+/// The stem cut into quarters by length, each as an open path that starts at
+/// one of the two growth origins: the stem's start (top-left) and the point
+/// halfway round (bottom-right). The first and third run forward from their
+/// origin, the second and fourth backward, so the four meet in pairs at a
+/// quarter and three quarters of the way round. Returns them with the full
+/// length.
+pub fn quarters(stem: &Stem) -> ([BezPath; 4], f64) {
+    use kurbo::{ParamCurve, ParamCurveArclen};
+    let segs = stem.segments();
+    let lens: Vec<f64> = segs.iter().map(|c| c.arclen(0.1)).collect();
+    let total: f64 = lens.iter().sum();
+    let cuts = [total / 4.0, total / 2.0, 3.0 * total / 4.0];
+    let mut parts: [Vec<CubicBez>; 4] = Default::default();
+    let mut s = 0.0;
+    for (c, l) in segs.iter().zip(&lens) {
+        // Split this segment at every cut that falls inside it.
+        let (mut rest, mut rest_s) = (*c, s);
+        for (k, &cut) in cuts.iter().enumerate() {
+            if rest_s < cut && cut < s + l {
+                let t = rest.inv_arclen(cut - rest_s, 0.1);
+                parts[k].push(rest.subsegment(0.0..t));
+                rest = rest.subsegment(t..1.0);
+                rest_s = cut;
+            }
+        }
+        let k = cuts.iter().filter(|&&cut| cut <= rest_s).count();
+        parts[k].push(rest);
+        s += l;
+    }
+    let path_of = |cs: &[CubicBez]| {
+        let mut p = BezPath::new();
+        if let Some(first) = cs.first() {
+            p.move_to(first.p0);
+            for c in cs {
+                p.curve_to(c.p1, c.p2, c.p3);
+            }
+        }
+        p
+    };
+    let reversed = |cs: &[CubicBez]| -> Vec<CubicBez> { cs.iter().rev().map(|c| CubicBez::new(c.p3, c.p2, c.p1, c.p0)).collect() };
+    (
+        [path_of(&parts[0]), path_of(&reversed(&parts[1])), path_of(&parts[2]), path_of(&reversed(&parts[3]))],
+        total,
+    )
 }
